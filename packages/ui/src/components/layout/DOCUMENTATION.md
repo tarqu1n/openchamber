@@ -400,6 +400,11 @@ so it survives the sidebar closing and reopening. A folder change remounts the t
   popover's frame mounts after the popover, once its chunk and document arrive, and
   focus given to an iframe before its document exists does not reach that
   document.
+- The frame shell (`guestFrameShell.ts`) hands focus to the guest's own
+  document through `contentWindow.focus()` when the shell receives focus or
+  the guest loads. Focusing the guest's iframe element from the shell leaves
+  the guest document without focus, so keys such as Escape would stop in the
+  shell.
 - VS Code owns its work-status column without mounting ContextPanel. Its
   bootstrap catches up with connection state posted before listener registration
   and completes only after live provider and agent loads; persisted catalogs
