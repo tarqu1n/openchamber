@@ -55,7 +55,7 @@ source:
 | `openchamber.cards` | how to call the available card tools |
 | `openchamber.checkout` | the directory and branch the session works on |
 | `openchamber.response-style` | the user's current response style |
-| `openchamber.extensions` | what active extensions add: their UI block components and their instructions (`../guests/agent-context.js`) |
+| `openchamber.extensions` | what active extensions add: their UI block components, their inline widget calls and their instructions (`../guests/agent-context.js`) |
 | `openchamber.lead` | for a lead only: how a lead works (`../session-lead/`) |
 | `openchamber.lead-brief` | for a lead only: its brief, also written right after `lead.brief` saves it |
 

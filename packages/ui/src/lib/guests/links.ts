@@ -121,6 +121,10 @@ export const matchGuestLinkUrls = (urls: GuestLinkUrls, url: URL): { identifier:
   return null;
 };
 
+export const isGuestLinkIdentifier = (urls: GuestLinkUrls, value: string): boolean => (
+  compileUrls(urls)[0]?.identifier.test(value) ?? false
+);
+
 export const firstGuestUrlMatch = <Rule extends { urls: GuestLinkUrls | null }, Claim>(
   rules: readonly Rule[], url: URL, claim: (rule: Rule, urls: GuestLinkUrls) => Claim | null,
 ): Claim | null => {

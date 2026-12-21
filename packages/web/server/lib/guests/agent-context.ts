@@ -16,7 +16,7 @@ import {
 } from './opencode-plugin-options.js';
 import { writePluginSecretBindings, type PluginSecretBinding, type PluginSecretMarker } from './plugin-secret-vault.js';
 import { withGuestCheckoutLock } from './persist.js';
-import type { GuestBlockContribution, OpenCodePluginOptionsObject } from '@openchamber/sdk';
+import type { GuestBlockContribution, GuestInlineWidgetContribution, OpenCodePluginOptionsObject } from '@openchamber/sdk';
 import type { ManagedPluginEntry } from '../opencode/managed-plugin-config.js';
 import type { GuestRecord } from './contracts.js';
 import type { PluginSecretVault } from './plugin-secret-vault.js';
@@ -46,6 +46,24 @@ export const describeExtensionBlocks = (guests: GuestRecord[]) => {
     ...(asking.length > 0
       ? [`To ask the user, when its description fits, use ${asking.join(' or ')} in a reply block: it takes the answer itself, in place of Choice, the question tool or a page with awaitAnswer.`]
       : []),
+  ].join('\n');
+};
+
+const inlineWidgetLine = (widget: GuestInlineWidgetContribution) => {
+  const origin = widget.triggers?.urls?.origin;
+  const links = origin ? ` (links on ${origin} draw it too)` : '';
+  return `ui:${widget.name}(${widget.args.map((arg) => `"${arg}"`).join(', ')}): ${widget.description}${links}`;
+};
+
+export const describeExtensionInlineWidgets = (guests: GuestRecord[]) => {
+  const widgets = new Map<string, GuestInlineWidgetContribution>();
+  for (const widget of guests.filter((guest) => guest.capabilityGrants?.includes('inlineWidgets')).flatMap((guest) => guest.inlineWidgets ?? [])) {
+    if (!widgets.has(widget.name)) widgets.set(widget.name, widget);
+  }
+  if (widgets.size === 0) return '';
+  return [
+    'Inline widgets, from the user\'s extensions. Write one as inline code in a sentence, like `ui:Name("value")`, with every argument a quoted string in this order, and the app draws it in the line:',
+    ...[...widgets.values()].map(inlineWidgetLine),
   ].join('\n');
 };
 
@@ -96,6 +114,7 @@ export const createGuestAgentContext = ({ listGuests, persistPath, instructions,
     const nameOf = new Map(guests.map((guest) => [guest.id, guest.name]));
     return [
       describeExtensionBlocks(guests),
+      describeExtensionInlineWidgets(guests),
       ...texts.map(({ guestId, text }) => `From the extension ${nameOf.get(guestId) ?? guestId}:\n${text}`),
     ].filter(Boolean).join('\n\n');
   };

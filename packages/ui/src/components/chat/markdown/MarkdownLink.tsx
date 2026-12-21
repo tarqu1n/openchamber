@@ -25,6 +25,7 @@ import { wholeBareLinkUrl } from './remarkBareLinks';
 import { MarkdownMediaLinkContext, useMarkdownMedia } from './markdown-media-context';
 import { openMarkdownDocumentLink } from '@/components/views/files/previews/useMarkdownLocalAssets';
 import { claimGuestIdentifier } from '@/lib/guests/links';
+import { claimInlineWidgetCall, type GuestInlineWidgetClaim } from '@/lib/guests/inline-widgets';
 import { useComposerTarget } from '@/components/chat/chatColumnSession';
 import { useGuestScopeStore } from '@/lib/guests/folders';
 import { useGuestInWindow } from '@/lib/guests/machine-store';
@@ -40,7 +41,9 @@ export function MarkdownInlineCode({ children, node: _node, ...props }: React.Co
   const path = useConfirmedInlineFile(raw);
   const open = useOpenMarkdownFile();
   const openTapped = useOpenTappedMarkdownFile();
-  const { directory, fileNavigation, fileReferences } = useMarkdownPresentation();
+  const { directory, fileNavigation, fileReferences, inlineWidgets, settled, purpose } = useMarkdownPresentation();
+  const widget = inlineWidgets && (settled || purpose === 'image') ? claimInlineWidgetCall(inlineWidgets, raw) : null;
+  if (widget) return <InlineWidgetCall claim={widget} />;
   const activate = (event: React.MouseEvent | React.KeyboardEvent) => {
     if (path) activateMarkdownFile(event, (external) => { void open(raw, path, external); });
   };
@@ -62,6 +65,27 @@ export function MarkdownInlineCode({ children, node: _node, ...props }: React.Co
     >
       {children}
     </code>
+  );
+}
+
+function InlineWidgetCall({ claim }: { claim: GuestInlineWidgetClaim }) {
+  const { directory, guestLinks, purpose } = useMarkdownPresentation();
+  const { t } = useI18n();
+  const openChatLink = useOpenChatLink(directory);
+  const guestAttachTarget = useComposerTarget();
+  const openUrl = (url: string) => openInlineWidgetUrl(url, { guestLinks, openChatLink, t, guestAttachTarget });
+  return (
+    <InlineWidget
+      claim={claim}
+      directory={directory}
+      inert={purpose === 'image'}
+      openUrl={openUrl}
+      onOpenLink={(event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !claim.link) return;
+        event.preventDefault();
+        openUrl(claim.link);
+      }}
+    />
   );
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { claimInlineWidgetLink, filledInlineWidgetTemplate, guestInlineWidgetRulesOf, type GuestInlineWidgetRule } from './inline-widgets';
+import { claimInlineWidgetCall, claimInlineWidgetLink, filledInlineWidgetTemplate, guestInlineWidgetRulesOf, type GuestInlineWidgetRule } from './inline-widgets';
 import type { InstalledGuest } from './types';
 
 const urls = { origin: 'https://github.com', identifierPattern: '^\\d{1,16}$', patterns: [{ path: '^/[^/]{1,256}/[^/]{1,256}/pull/(\\d{1,16})(?:/|$)' }] };
@@ -52,5 +52,35 @@ describe('filledInlineWidgetTemplate', () => {
   test('a value that pushes a text past its limit drops the template', () => {
     const claim = { rule: { ...rule, urls: null, args: ['id'], template: { parts: [{ text: '{id}{id}' }] } }, args: { id: 'x'.repeat(100) }, values: { id: 'x'.repeat(100) }, link: null, label: 'x' };
     expect(filledInlineWidgetTemplate(claim)).toBeNull();
+  });
+});
+
+describe('claimInlineWidgetCall', () => {
+  const ci: GuestInlineWidgetRule = { guestId: 'ci', name: 'CiRun', args: ['id'], urls: null, template: { parts: [{ text: 'Build #{id}' }] }, content: true };
+  const branch: GuestInlineWidgetRule = { guestId: 'ci', name: 'CiBranch', args: ['name'], urls: null, template: { parts: [{ text: '{name}', mono: true }] }, content: false };
+
+  test('a call with string args in declared order places the widget of the extension that owns the name', () => {
+    expect(claimInlineWidgetCall([ci, branch], 'ui:CiRun("1234")')).toMatchObject({ rule: ci, args: { id: '1234' }, link: null, label: '1234' });
+    expect(claimInlineWidgetCall([branch], 'ui:CiBranch( "feat/x" )')?.args).toEqual({ name: 'feat/x' });
+  });
+
+  test('another name, another arg count, a non-string arg or a broken call stays code', () => {
+    for (const code of ['ui:Unknown("x")', 'ui:CiRun()', 'ui:CiRun("1", "2")', 'ui:CiRun(1234)', 'ui:CiRun("1"', 'CiRun("1")', 'ui:ciRun("1")', 'ui:CiRun("1") and more']) {
+      expect(claimInlineWidgetCall([ci, branch], code)).toBeNull();
+    }
+  });
+
+  test('a link widget called with a url matches its triggers and derives the identifier', () => {
+    expect(claimInlineWidgetCall([rule], 'ui:PrStatus("https://github.com/o/r/pull/7?x=1", "9")')).toMatchObject({
+      args: { url: 'https://github.com/o/r/pull/7', id: '7' }, link: 'https://github.com/o/r/pull/7?x=1', label: '#7',
+    });
+    expect(claimInlineWidgetCall([rule], 'ui:PrStatus("https://gitlab.com/o/r/pull/7", "7")')).toBeNull();
+    expect(claimInlineWidgetCall([rule], 'ui:PrStatus("https://github.com/o/r/issues/7", "7")')).toBeNull();
+  });
+
+  test('a link widget that takes only the identifier checks its shape', () => {
+    const byId = { ...rule, args: ['id'] };
+    expect(claimInlineWidgetCall([byId], 'ui:PrStatus("42")')?.args).toEqual({ id: '42' });
+    expect(claimInlineWidgetCall([byId], 'ui:PrStatus("abc")')).toBeNull();
   });
 });

@@ -52,7 +52,7 @@ import type { IslandHandle, IslandSink } from '../islandHub';
 import {
   RunnableCodeIsland, NativeMarkdownIslands, type IslandEntry, type IslandRenderState,
 } from './markdownIslands';
-import { markdownInlineWidgetLink } from '../../../markdown/markdownInlineWidget';
+import { markdownInlineWidgetCall, markdownInlineWidgetLink } from '../../../markdown/markdownInlineWidget';
 import { renderHast, writeHastProperties } from './markdownDom';
 
 export interface NativeMarkdownOptions extends Pick<MarkdownContentProps,
@@ -505,6 +505,10 @@ export class NativeMarkdownView {
   }
 
   private renderInlineCode(parent: Node, node: HastElement, block: Block, incomplete: boolean): void {
+    if (markdownInlineWidgetCall(this.state?.presentation.inlineWidgets, text(node))) {
+      this.renderIsland(parent, node, block, incomplete, 'span');
+      return;
+    }
     const code = el('code');
     writeHastProperties(code, node.properties);
     const raw = text(node);

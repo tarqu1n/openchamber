@@ -1,4 +1,4 @@
-import { claimInlineWidgetLink, type GuestInlineWidgetClaim, type GuestInlineWidgetRule } from '@/lib/guests/inline-widgets';
+import { claimInlineWidgetCall, claimInlineWidgetLink, type GuestInlineWidgetClaim, type GuestInlineWidgetRule } from '@/lib/guests/inline-widgets';
 import { claimGuestUrl, type GuestLinkRule } from '@/lib/guests/links';
 import type { useI18n } from '@/lib/i18n';
 
@@ -14,6 +14,10 @@ export function markdownInlineWidgetLink(
   if (!rules?.length || !route.external) return null;
   if (route.session || route.app || route.skill || route.agent || route.attachment || route.extensionInstall) return null;
   return claimInlineWidgetLink(rules, href);
+}
+
+export function markdownInlineWidgetCall(rules: readonly GuestInlineWidgetRule[] | null | undefined, code: string): GuestInlineWidgetClaim | null {
+  return rules?.length ? claimInlineWidgetCall(rules, code) : null;
 }
 
 type OpenRoute = {

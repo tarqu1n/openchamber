@@ -9,6 +9,7 @@ import type { GuestLinkRule } from '@/lib/guests/links';
 import type { GuestInlineWidgetRule } from '@/lib/guests/inline-widgets';
 import type { SyncSystem } from '@/sync/sync-runtime-context';
 import type { RuntimeAPIs } from '@/lib/api/types';
+import { z } from 'zod';
 import { IslandHub } from '../islandHub';
 
 const browser = new Window({ url: 'http://localhost/' });
@@ -46,12 +47,13 @@ let react: Root;
 let portals: Root;
 let restoreFetch: (() => void) | undefined;
 beforeAll(async () => {
-  const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (request) => {
+  const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (request, init) => {
     const url = new URL(request instanceof Request ? request.url : String(request), browser.location.origin);
     if (url.pathname === '/api/fs/stat') return Response.json({ exists: url.searchParams.get('path') === filePath });
     if (url.pathname === '/api/fs/find-by-name') return Response.json({ paths: url.searchParams.get('name') === 'scripts/intro.md' ? [introPath] : [] });
     if (url.pathname === '/api/guests/ci/inline-widgets/content') {
-      return Response.json({ widget: { tone: 'success', parts: [{ icon: 'checkbox-circle-line' }, { text: 'Build #1234' }, { badge: 'passed', tone: 'success' }] } });
+      const { args } = z.object({ args: z.object({ id: z.string() }) }).parse(JSON.parse(String(init?.body)));
+      return Response.json({ widget: { tone: 'success', parts: [{ icon: 'checkbox-circle-line' }, { text: `Build #${args.id}` }, { badge: 'passed', tone: 'success' }] } });
     }
     if (url.pathname === '/api/location') return Response.json({ directory, project: { directory } });
     if (url.pathname === '/api/fs/home') return Response.json({ home: '/home/test' });
@@ -169,6 +171,9 @@ async function fixture(messageId: string, source: string, streaming: boolean) {
     guestId: 'ci', name: 'CiRun', args: ['id'], content: true,
     urls: { origin: 'https://ci.example.test', identifierPattern: '^\\d{1,16}$', patterns: [{ path: '^/runs/(\\d{1,16})$' }] },
     template: { parts: [{ icon: 'play' }, { text: 'Build #{id}', mono: true }] },
+  }, {
+    guestId: 'ci', name: 'CiBranch', args: ['name'], content: false, urls: null,
+    template: { parts: [{ icon: 'git-branch' }, { text: '{name}', mono: true }] },
   }] : undefined;
   const { useGuestsStore } = await import('@/lib/guests/store');
   const originalGuests = useGuestsStore.getState().guests;
@@ -268,7 +273,7 @@ async function fixture(messageId: string, source: string, streaming: boolean) {
       const widgetsOf = (root: Element | null) => Array.from(root?.querySelectorAll('[data-oc-inline-widget]') ?? [], (widget) => [widget.textContent, widget.getAttribute('href')]);
       const oracle = reactHost.querySelector('[data-markdown-content]');
       const { useInlineWidgetContentStore } = await import('@/lib/guests/inline-widget-content');
-      const answered = () => [...useInlineWidgetContentStore.getState().content.values()].some((entry) => entry.state === 'ready');
+      const answered = () => [...useInlineWidgetContentStore.getState().content.values()].filter((entry) => entry.state === 'ready').length >= 2;
       await act(() => new Promise<void>((resolve) => {
         if (answered()) return resolve();
         const stop = useInlineWidgetContentStore.subscribe(() => { if (answered()) { stop(); resolve(); } });
@@ -279,7 +284,11 @@ async function fixture(messageId: string, source: string, streaming: boolean) {
           ['#4', 'https://github.com/o/r/pull/4'],
           ['#5', 'https://github.com/o/r/pull/5/files?w=1#top'],
           ['Build #1234passed', 'https://ci.example.test/runs/1234'],
+          ['Build #77passed', null],
+          ['feat/inline-widgets', null],
+          ['#8', 'https://github.com/o/r/pull/8'],
         ]);
+        expect(Array.from(root?.querySelectorAll('code') ?? [], (code) => code.textContent)).toEqual(['ui:Unknown("x")', 'ui:CiRun(1)']);
         expect(root?.querySelector('a[href="https://github.com/o/r/issues/6"]')?.hasAttribute('data-oc-inline-widget')).toBe(false);
       }
       const widget = view.element.querySelectorAll<HTMLElement>('[data-oc-inline-widget]')[1];
@@ -317,7 +326,7 @@ async function fixture(messageId: string, source: string, streaming: boolean) {
 
 test('user Markdown keeps HTML and character references literal', () => fixture('user', 'I typed <b>text</b> and &amp; with `a<b`.', false));
 test('guest identifiers have identical presentation and native keyboard activation', () => fixture('guest', 'Open DEMO-42 with `DEMO-43`.', false));
-const widgetSource = 'See https://github.com/o/r/pull/4 and [the fix](https://github.com/o/r/pull/5/files?w=1#top), not https://github.com/o/r/issues/6.\n\nBuild https://ci.example.test/runs/1234 ran.';
+const widgetSource = 'See https://github.com/o/r/pull/4 and [the fix](https://github.com/o/r/pull/5/files?w=1#top), not https://github.com/o/r/issues/6.\n\nBuild https://ci.example.test/runs/1234 ran.\n\nCalls `ui:CiRun("77")`, `ui:CiBranch("feat/inline-widgets")`, `ui:PrStatus("https://github.com/o/r/pull/8", "8")`, `ui:Unknown("x")` and `ui:CiRun(1)`.';
 test('inline widgets draw the same in both renderers once settled and a plain click runs the widget action', () => fixture('widget-static', widgetSource, false));
 test('inline widgets stay plain links while streaming and draw when the reply settles', () => fixture('widget-live', widgetSource, true));
 

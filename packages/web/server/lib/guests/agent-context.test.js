@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 
-import { createGuestAgentContext, describeExtensionBlocks } from './agent-context.js';
+import { createGuestAgentContext, describeExtensionBlocks, describeExtensionInlineWidgets } from './agent-context.js';
 
 const packageRoot = path.resolve('/pkg');
 const pluginRoot = path.join(packageRoot, 'plugin');
@@ -62,6 +62,17 @@ describe('what extensions add to agents', () => {
     expect(describeExtensionBlocks([row()])).not.toContain('To ask the user');
     const [block] = row().blocks;
     expect(describeExtensionBlocks([row({ blocks: [{ ...block, answers: true }] })])).toContain('To ask the user, when its description fits, use Chart in a reply block');
+  });
+
+  test('inline widgets read as ui: calls with their args, and a link widget names its origin', () => {
+    const ci = { name: 'CiRun', description: 'A CI run', args: ['id'], widget: { parts: [{ text: '{id}' }] } };
+    const pr = { name: 'PrStatus', description: 'A pull request', args: ['url'], triggers: { urls: { origin: 'https://github.com', identifier: 'number', item: ['/{segment}/{segment}/pull/{id}'] } }, content: { path: '/w' } };
+    const text = describeExtensionInlineWidgets([row({ inlineWidgets: [ci, pr], capabilityGrants: ['inlineWidgets'] })]);
+    expect(text).toContain('`ui:Name("value")`');
+    expect(text).toContain('ui:CiRun("id"): A CI run');
+    expect(text).toContain('ui:PrStatus("url"): A pull request (links on https://github.com draw it too)');
+    expect(describeExtensionInlineWidgets([row({ inlineWidgets: [ci] })])).toBe('');
+    expect(describeExtensionInlineWidgets([row()])).toBe('');
   });
 
   test('a paused extension adds nothing', async () => {
