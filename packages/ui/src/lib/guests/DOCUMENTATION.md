@@ -242,6 +242,10 @@ The mobile shell pads itself with `--oc-safe-area-*`, which carry the platform f
 
 A socket refusal before open is most often an expired URL token. The client drops the token and mints a fresh one on the next attempt instead of retrying the same refusal. An `ended` is different: the host closed on purpose, so reconnecting would only get the same answer, and the pane offers a retry instead.
 
+### Why a host popover mounts a block and not a popover surface
+
+A block popover opens from a click on a host element, such as an inline widget, not from inside a guest frame, so there is no owner frame to inherit an opening from. Mounting the extension's declared block reuses an entry, arguments and grants the user already approved, and `placement: 'popover'` tells the block it cannot answer. The host element is the popover's owner (`guestPopoverOwnerBlocked` and `watchGuestPopoverOwner` take any element), so the one-popover-per-document lease and the close rules are the ones guest popovers have.
+
 ### Why a popover closes under a host dialog
 
 A guest preview must never cover a host permission or modal dialog. Some modal boxes are not in the way: one hidden from everyone (the phone keeps its closed drawers mounted, off screen and `aria-hidden`), one the owner frame sits in (the phone's workspace drawer holds the Status tab), and the phone's sheet that holds the popover itself. The controller is one lease per document, so a stale owner can never release a replacement.

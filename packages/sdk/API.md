@@ -395,6 +395,10 @@ Copy leaves the toast open, reports success on the button, and shows a retryable
 
 Arguments default to strings. List the names your frame reads with `JSON.parse` in `jsonArgs`, for example `"args": ["title", "spec"], "jsonArgs": ["spec"]`. The names must be unique and already in `args`, which still sets the positional order. Only those arguments accept unquoted JSON values. The host serializes those values to JSON text and passes any string as written, so `onBlock` still receives `Record<string, string>`. A CSV argument stays string-only. Hosts without `jsonArgs` support reject the new manifest field; set `engines.openchamber` to the first release you support that accepts it.
 
+### Blocks in a host popover
+
+An inline widget's action can open one of your blocks in a popover the host anchors to the widget (*Inline widgets*). The block's call has the action's args and `placement: "popover"`; `answered` is `null` and `answerBlock` rejects with `HOST_REJECTED`. The popover is about 520px wide, `host.setHeight` sizes it up to 480px, and the block scrolls past that. When the widget stands for a link, the host draws the link under the block with a button that opens it the usual way. Escape, an outside click, scrolling the chat, and a host dialog close it, as for anchored popovers; Escape inside the block needs this SDK version. On the phone it opens in the bottom sheet.
+
 ### Lead icon packs
 
 Set `"iconPacks": ["pixel/icon-pack.json", "mono/icon-pack.json"]` under `openchamber.contributes` in `package.json`. List 1 to 8 distinct JSON files relative to the extension root. Keep the extension identity and omit both runtime entries for a resource-only extension. Icon packs request no capabilities.
