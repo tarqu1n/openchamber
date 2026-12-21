@@ -493,6 +493,24 @@ Chromium writes a `*` in a host as `%2A`, so `new URL('https://*.example.com').o
 
 VS Code loads no extensions, so nothing is claimed there. The desktop mini chat window claims as the desktop does and opens a dialog guest there, but it has no rail pane, so a clicked link whose guest opens in the panel keeps the browser (`runGuestLink`). The phone claims as the desktop does. A guest that opted its panel into the phone opens there as on the desktop, in its workspace tab or its full-screen dialog. For any other, a clicked link keeps its usual meaning, an `open` identifier with a link goes to that page, one without says the extension does not open on the phone, and `attach` still puts the chip on the composer. A message the app shows outside the chat transcript (a session preview, a notification) stays text.
 
+## Inline widgets
+
+`contributes.inlineWidgets` lets an extension draw a small widget inside a line of assistant text. The app draws every part itself from a bounded spec (`GuestInlineWidget`, `guestInlineWidgetSchema`): icons, texts, tone badges, a progress bar and icon buttons, at most `GUEST_INLINE_WIDGET_PARTS_MAX` parts. No extension markup or script runs in the reply. Only the last text part shrinks (`InlineWidget.tsx`), so a narrow line cuts the title and keeps an identifier before it.
+
+- Only an extension that is on, fully approved and granted `inlineWidgets` draws widgets (`guestInlineWidgetRulesOf`, `packages/ui/src/lib/guests/inline-widgets.ts`), scoped and taken from the chat's computer as link rules are (`useGuestInlineWidgetRules`). User messages, reasoning, tool output and copies stay plain.
+- A widget with `triggers.urls` places itself on a link the server-compiled templates match, with the rules of *Links in messages*: https, exact origin first, no credentials. Its `url` arg is the matched link cut to its path and the template's own query parameter, and `id` is the identifier. The widget replaces the link, in both renderers, once the reply settles; while streaming the link is drawn as usual. A link the app reads itself (session, file, skill, agent, attachment, install) keeps its presentation.
+- What it shows: the service's answer for `{ name, args }` when `content` is declared and the service answered with a valid spec (`POST /api/guests/:id/inline-widgets/content`), otherwise the manifest template filled with the args (`filledInlineWidgetTemplate`, placeholders filled once), otherwise the extension's icon and the identifier. A filled template that breaks a limit is dropped, not cut.
+- Actions run only from a click: a plain click on the widget runs its `action`, or follows its link when it has none; a modified or middle click keeps the link's route. `{ service }` posts to the extension's service (`/inline-widgets/action`); the widget shows busy until the answer, a failure is a toast, and a success asks for the content again. `{ block }` opens the block in the host popover (`placement: 'popover'`, *Anchored popovers*), with the link row when the widget stands for a link. `{ url }` opens like a click on that link, `contributes.links` claims included.
+- An image export draws the widget inert, with the last spec the window had.
+
+### Why the host draws widgets from a spec and not a frame
+
+A reply can hold dozens of widgets, and a frame per widget costs a document, a bridge and a height negotiation each, inside running text. A bounded spec keeps the reply's text flow and the app's styling, can be validated in one place, and draws the same in the image export. A widget that needs more opens a block in the popover.
+
+### Why a service content source asks for approval again
+
+With `content`, the app sends the widget's args, which come from what the agent wrote, links included, to the extension's service as soon as a reply shows them, with no click. That is a new flow of conversation text to the extension, so `content` is part of the grant scope (`guestGrantScope`) and adding it asks the user again. The template and the content path are presentation and do not.
+
 ## Session events
 
 `contributes.sessionEvents` (`SessionEventsContribution`, `session-events.ts`) subscribes a package's service to what happens in the user's sessions: `events` is 1 to 8 distinct of `GUEST_SESSION_EVENT_TYPES`, and `content: true` asks for the `transcript` capability. The host posts one `GuestSessionEventRequest` per event per subscribed service to `SESSION_EVENTS_PATH`, from every project, with no window open; the service answers `GuestSessionEventResult`. The server side (`packages/web/server/lib/guests/session-events.js`) decides who is a subscriber from the catalog at delivery time and gates `turn-finished` the way the ready notification is gated. The service-side contract is in `GUEST_SERVICES.md`; `examples/session-events-log` is the reference, run by `scripts/session-events-example.test.ts`.

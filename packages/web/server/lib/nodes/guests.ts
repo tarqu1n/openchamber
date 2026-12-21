@@ -110,12 +110,16 @@ const callSchema = z.discriminatedUnion('call', [
   z.object({ call: z.literal('service'), payload: z.record(z.string(), z.json()) }),
   z.object({ call: z.literal('storage'), payload: z.record(z.string(), z.json()) }),
   z.object({ call: z.literal('service-status') }),
+  z.object({ call: z.literal('inline-widget-content'), payload: z.record(z.string(), z.json()) }),
+  z.object({ call: z.literal('inline-widget-action'), payload: z.record(z.string(), z.json()) }),
 ]);
 
 const CALLS = {
   service: { method: 'POST', path: 'service/request' },
   storage: { method: 'POST', path: 'storage' },
   'service-status': { method: 'GET', path: 'service/status' },
+  'inline-widget-content': { method: 'POST', path: 'inline-widgets/content' },
+  'inline-widget-action': { method: 'POST', path: 'inline-widgets/action' },
 } as const;
 
 const targetSchema = z.object({ id: z.string().regex(NODE_ID), guestId: z.string().regex(GUEST_ID).optional() });

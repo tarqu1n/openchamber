@@ -168,6 +168,10 @@ An address from the conversation can carry tracking, fragments or unrelated para
 
 `KEY-123` is only a claim when it stands alone. Inside a word, a path, a URL or a version (`a/DEMO-1`, `DEMO-1-old`, `DEMO-1.5`) it is ordinary text, and an `attach` claim without a link stays text because a chip without its link is not what the user would click.
 
+### Why a widget's service answer is kept per window and not per message
+
+`inline-widget-content.ts` keys what a service answered by extension, widget name and args, so the same build in three replies is asked for once and updates everywhere, and an image export draws what the screen shows. The store keeps the last 256 answers; a reload asks again. A failed answer keeps the previous one, and a widget with none draws its template.
+
 ### Why the tool rules are compiled once per catalog array
 
 Every rendered tool part asks for a rule, and tools stream. Compiling on the catalog array's identity means one pass per catalog change, not per part. The hook subscribes to that array only, which changes on load, install, pause, approval and runtime switch but never while a tool streams.

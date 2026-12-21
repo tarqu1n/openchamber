@@ -11,8 +11,10 @@ import { markCopiedContent } from './copyMarker';
 import { loadMarkdownRendererModule } from '../markdownRendererLoader';
 import { useUiBlockComponent } from '../uiBlocks/useUiBlockComponent';
 import { fenceUiBlocks, loadProgramCheck, needsProgramCheck } from '../uiBlocks/taggedBlocks';
+import { guestInlineWidgetRulesOf, type GuestInlineWidgetRule } from '@/lib/guests/inline-widgets';
+import { useGuestsStore } from '@/lib/guests/store';
 
-export async function renderMarkdownForExport(text: string, options: { purpose: 'copy' | 'image'; syntaxStyle?: string | null; width?: number; theme?: Theme; prompt?: boolean }): Promise<HTMLElement> {
+export async function renderMarkdownForExport(text: string, options: { purpose: 'copy' | 'image'; syntaxStyle?: string | null; width?: number; theme?: Theme; prompt?: boolean; inlineWidgets?: readonly GuestInlineWidgetRule[] }): Promise<HTMLElement> {
   const { MarkdownContent } = await loadMarkdownRendererModule();
   if (/mermaid/i.test(text)) await loadMermaidRenderers().catch(() => null);
   const blocks = options.purpose === 'image' && !options.prompt;
@@ -21,6 +23,7 @@ export async function renderMarkdownForExport(text: string, options: { purpose: 
   const uiBlocks = blocks && contentText.includes('openui-lang')
     ? await useUiBlockComponent.load().then(() => true, () => false)
     : false;
+  const inlineWidgets = blocks ? options.inlineWidgets ?? guestInlineWidgetRulesOf(useGuestsStore.getState().guests) : null;
   const host = document.createElement('div');
   host.style.cssText = `position:fixed;inset-inline-start:-100000px;top:0;width:${options.width || 720}px;visibility:hidden;pointer-events:none`;
   if (options.syntaxStyle) host.style.cssText += `;${options.syntaxStyle}`;
@@ -33,7 +36,7 @@ export async function renderMarkdownForExport(text: string, options: { purpose: 
     texts.add(source.replace(/\n$/, ''));
   };
   const draw = (preparedHighlights?: ReadonlyMap<string, ReadonlyMap<string, HighlightResult>>) => flushSync(() => root.render(
-    <I18nProvider><MarkdownContent content={contentText} singleTilde={false} purpose={options.purpose} uiBlocks={uiBlocks} theme={options.theme} enableFileReferences={false} onExportCode={collect} preparedHighlights={preparedHighlights} /></I18nProvider>,
+    <I18nProvider><MarkdownContent content={contentText} singleTilde={false} purpose={options.purpose} uiBlocks={uiBlocks} theme={options.theme} inlineWidgets={inlineWidgets} enableFileReferences={false} onExportCode={collect} preparedHighlights={preparedHighlights} /></I18nProvider>,
   ));
   try {
     draw();
