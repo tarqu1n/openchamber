@@ -2,6 +2,7 @@
 import type { JsonValue } from './contract.ts';
 import type { GuestNotifyRequest, GuestNotifyResult } from './notify.ts';
 import type { GuestTone } from './manifest.ts';
+import type { GuestInlineWidget } from './inline-widgets.ts';
 import type {
   GuestOpenCodePluginOptionsSetOptions,
   GuestOpenCodePluginOptionsSnapshot,
@@ -36,6 +37,8 @@ export const SERVICE_MARK_TEXT_MAX = 200;
 export const SERVICE_MARK_URL_MAX = 2_048;
 export const SERVICE_MARKS_MAX = 200;
 export const SERVICE_MARK_RATE_MAX = 60;
+export const SERVICE_INLINE_WIDGETS_MAX = 64;
+export const SERVICE_INLINE_WIDGET_RATE_MAX = 120;
 export const SERVICE_HOST_TIMEOUT_MS = 30_000;
 
 export const SERVICE_SCHEDULE_PATH = '/schedule';
@@ -137,6 +140,8 @@ export type ServiceProviderAccountActivationResult = {
   provider: ServiceProviderAccounts;
 };
 
+export type ServiceInlineWidgetUpdate = { name: string; args: Record<string, string>; widget: GuestInlineWidget | null };
+
 export type ServiceHostCalls = {
   'sessions.start': { input: ServiceSessionStart; result: ServiceSessionStarted };
   'sessions.send': { input: { sessionId: string; prompt: string }; result: ServiceSessionSent };
@@ -154,6 +159,7 @@ export type ServiceHostCalls = {
   'opencodePlugin.setOptions': { input: GuestOpenCodePluginOptionsUpdate; result: GuestOpenCodePluginOptionsSnapshot };
   'status.set': { input: { needsConfiguration: string | null }; result: { saved: true } };
   'marks.set': { input: { target: ServiceMarkTarget; mark: ServiceMark | null }; result: { saved: true } };
+  'inlineWidgets.set': { input: ServiceInlineWidgetUpdate; result: { saved: true } };
   'notifications.send': { input: GuestNotifyRequest; result: GuestNotifyResult };
   'providerAccounts.list': { input: Record<string, never>; result: { providers: ServiceProviderAccounts[] } };
   'providerAccounts.activate': { input: ServiceProviderAccountActivation; result: ServiceProviderAccountActivationResult };
@@ -166,7 +172,7 @@ export const SERVICE_HOST_METHODS = [
   'sessions.stop', 'sessions.answerPermission', 'sessions.answerForm',
   'instructions.set', 'panels.emit', 'settings.read', 'locale.read',
   'opencodePlugin.getOptions', 'opencodePlugin.setOptions',
-  'status.set', 'marks.set', 'notifications.send',
+  'status.set', 'marks.set', 'inlineWidgets.set', 'notifications.send',
   'providerAccounts.list', 'providerAccounts.activate',
 ] as const satisfies readonly ServiceHostMethod[];
 
@@ -208,6 +214,9 @@ export type ServiceHost = {
   };
   needsConfiguration: (message: string | null) => Promise<{ saved: true }>;
   setMark: (target: ServiceMarkTarget, mark: ServiceMark | null) => Promise<{ saved: true }>;
+  inlineWidgets: {
+    set: (update: ServiceInlineWidgetUpdate) => Promise<{ saved: true }>;
+  };
   notify: (input: GuestNotifyRequest) => Promise<GuestNotifyResult>;
   providerAccounts: {
     list: () => Promise<ServiceProviderAccounts[]>;
@@ -265,6 +274,9 @@ export const createServiceHost = ({ env }: { env: ServiceHostEnv }): ServiceHost
     },
     needsConfiguration: (message) => call('status.set', { needsConfiguration: message }),
     setMark: (target, mark) => call('marks.set', { target, mark }),
+    inlineWidgets: {
+      set: (update) => call('inlineWidgets.set', update),
+    },
     notify: (input) => call('notifications.send', input),
     providerAccounts: {
       list: () => call('providerAccounts.list', {}).then(({ providers }) => providers),

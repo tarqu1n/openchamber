@@ -7,6 +7,7 @@ const signalTypes = [
   'quota-credentials-changed',
   'guests-changed',
   'guest-marks-changed',
+  'guest-inline-widgets-changed',
 ] as const;
 
 export type SignalEvent = { type: (typeof signalTypes)[number] } | { type: 'session-statuses-ready'; nodeId?: string } | { type: 'node-guests-changed'; nodeId: string };

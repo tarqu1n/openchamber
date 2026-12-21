@@ -170,7 +170,7 @@ An address from the conversation can carry tracking, fragments or unrelated para
 
 ### Why a widget's service answer is kept per window and not per message
 
-`inline-widget-content.ts` keys what a service answered by extension, widget name and args, so the same build in three replies is asked for once and updates everywhere, and an image export draws what the screen shows. The store keeps the last 256 answers; a reload asks again. A failed answer keeps the previous one, and a widget with none draws its template.
+`inline-widget-content.ts` keys what a service answered by extension, widget name and args, so the same build in three replies is asked for once and updates everywhere, and an image export draws what the screen shows. The store keeps the last 256 answers; a reload asks again. A failed answer keeps the previous one, and a widget with none draws its template. Pushed updates (`useGuestInlineWidgetsSync`, mounted by `useGuestPushedStateSync` in `App.tsx` and `MobileApp.tsx`) land in the same store only when they differ from the last pushed list, so re-reading the list after every signal never overwrites a newer answer the window fetched itself.
 
 ### Why the tool rules are compiled once per catalog array
 

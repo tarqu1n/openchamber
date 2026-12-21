@@ -6,7 +6,7 @@ import { create } from 'zustand';
 import { runtimeFetch } from '@/lib/runtime-fetch';
 import { machinePluginOf, pluginModeFromId } from '@/lib/surfaces/modes';
 
-import { inlineWidgetClaimKey, type GuestInlineWidgetClaim } from './inline-widgets.ts';
+import { inlineWidgetClaimKey, inlineWidgetKey, type GuestInlineWidgetClaim } from './inline-widgets.ts';
 import { machineInlineWidgetAction, machineInlineWidgetContent } from './machine-client.ts';
 
 const CONTENT_ENTRIES_MAX = 256;
@@ -96,5 +96,41 @@ export const runInlineWidgetServiceAction = async (claim: GuestInlineWidgetClaim
     return await postAction(claim, path, body);
   } finally {
     setBusy(key, false);
+  }
+};
+
+const pushedSchema = z.object({
+  widgets: z.array(z.object({ guestId: z.string(), name: z.string(), args: z.record(z.string(), z.string()), widget: guestInlineWidgetSchema }).nullable().catch(null)),
+});
+
+type PushedWidgets = z.infer<typeof pushedSchema>['widgets'];
+
+const lastPushed = new Map<string, string>();
+
+export const applyPushedInlineWidgets = (widgets: PushedWidgets): void => {
+  for (const pushed of widgets) {
+    if (!pushed) continue;
+    const key = inlineWidgetKey(pushed.guestId, pushed.name, pushed.args);
+    const text = JSON.stringify(pushed.widget);
+    if (lastPushed.get(key) === text) continue;
+    lastPushed.set(key, text);
+    setEntry(key, { state: 'ready', widget: pushed.widget });
+  }
+  while (lastPushed.size > CONTENT_ENTRIES_MAX) {
+    const oldest = lastPushed.keys().next().value;
+    if (oldest === undefined) break;
+    lastPushed.delete(oldest);
+  }
+};
+
+export const resetPushedInlineWidgets = (): void => lastPushed.clear();
+
+export const reloadPushedInlineWidgets = async (): Promise<void> => {
+  try {
+    const response = await runtimeFetch('/api/guests/inline-widgets');
+    const parsed = response.ok ? pushedSchema.safeParse(await response.json().catch(() => null)) : null;
+    if (parsed?.success) applyPushedInlineWidgets(parsed.data.widgets);
+  } catch {
+    return;
   }
 };

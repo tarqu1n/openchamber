@@ -104,7 +104,9 @@ export const claimInlineWidgetCall = (rules: readonly GuestInlineWidgetRule[], c
   return { rule, args, values: linked.values, link: linked.link, label };
 };
 
-const inlineWidgetKey = (guestId: string, name: string, args: Readonly<Record<string, string>>): string => JSON.stringify([guestId, name, args]);
+export const inlineWidgetKey = (guestId: string, name: string, args: Readonly<Record<string, string>>): string => (
+  JSON.stringify([guestId, name, Object.entries(args).sort(([a], [b]) => a.localeCompare(b))])
+);
 
 export const inlineWidgetClaimKey = (claim: GuestInlineWidgetClaim): string => inlineWidgetKey(claim.rule.guestId, claim.rule.name, claim.args);
 

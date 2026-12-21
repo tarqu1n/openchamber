@@ -166,6 +166,8 @@ import { createSessionLineage } from './lib/session-lineage.js';
 import { createGracefulShutdownRuntime } from './lib/server-frame/shutdown-runtime.js';
 import { beginGuestServiceHostWithDeferredSweep, beginGuestServiceShutdown, getServiceStatus, holdGuestService, onGuestServiceEnded, proxyGuestServiceRequest, stopAllGuestServices } from './lib/guests/service.js';
 import { guestMarks } from './lib/guests/marks.js';
+import { inlineWidgetUpdates } from './lib/guests/inline-widgets.js';
+import { createGuestPushedState } from './lib/guests/pushed-state.js';
 import { guestServiceRegistryDir } from './lib/guests/service-registry.js';
 import { findInstalledGuest, listInstalledGuests, setGuestConfigurationNote } from './lib/guests/catalog.js';
 import { createExtensionSessionEvents } from './lib/guests/session-events.js';
@@ -2055,10 +2057,8 @@ const insideSpaceTaskNaming = process.env.OPENCHAMBER_SPACE_TASK_TITLE_FILE && p
     announce: broadcastOpenChamberUiEvent,
   }) : null;
 
-const announceGuestMarksChanged = () => broadcastOpenChamberUiEvent({ type: 'openchamber:guest-marks-changed', properties: {} });
-onGuestServiceEnded((guestId) => {
-  if (guestMarks.dropEnded(guestId)) announceGuestMarksChanged();
-});
+const guestPushedState = createGuestPushedState({ broadcast: broadcastOpenChamberUiEvent, marks: guestMarks, inlineWidgets: inlineWidgetUpdates });
+onGuestServiceEnded(guestPushedState.serviceEnded);
 
 const getOpenCodePluginDelivery = () => openCodePluginDelivery({ external: isExternalOpenCode || ENV_SKIP_OPENCODE_START, origin: ENV_CONFIGURED_OPENCODE_HOST?.origin || openCodeBaseUrl || null, ownsConfigFile: managedConfigRuntime?.ownsConfigFile() ?? true });
 const getOpenCodePluginSecretSupport = () => !isExternalOpenCode && !ENV_SKIP_OPENCODE_START && resolvedOpencodeBinarySource === 'bundled';
@@ -2079,13 +2079,7 @@ registerServiceHostApi({
     dismissOpenForms: (sessionID) => openChamberControlService.dismissOpenForms(sessionID),
   },
   instructions: guestInstructions,
-  marks: {
-    set: (...args) => {
-      const outcome = guestMarks.set(...args);
-      if (outcome === 'changed') announceGuestMarksChanged();
-      return outcome;
-    },
-  },
+  ...guestPushedState.hostCalls,
 });
 
 function executeServiceControl(action: 'session.create' | 'session.send', input?: ControlInput, contextDirectory?: ControlInput['directory'], options?: ControlOptions): Promise<SessionActionResult>;
@@ -2731,7 +2725,7 @@ async function main(options: WebUiServerOptions = {}) {
     onGuestDeactivated: async (event) => {
       guestSurfaceRuntime?.endForGuest(event.guestId);
       setGuestConfigurationNote(event.guestId, null);
-      if (guestMarks.clearGuest(event.guestId)) announceGuestMarksChanged();
+      guestPushedState.guestDeactivated(event.guestId);
       if (event.removed) await guestInstructions.remove(event.guestId);
       return browserControlRouter.handleGuestDeactivated(event);
     },

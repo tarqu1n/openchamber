@@ -167,6 +167,9 @@ var createServiceHost = ({ env }) => {
     },
     needsConfiguration: (message) => call("status.set", { needsConfiguration: message }),
     setMark: (target, mark) => call("marks.set", { target, mark }),
+    inlineWidgets: {
+      set: (update) => call("inlineWidgets.set", update)
+    },
     notify: (input) => call("notifications.send", input),
     providerAccounts: {
       list: () => call("providerAccounts.list", {}).then(({ providers }) => providers),

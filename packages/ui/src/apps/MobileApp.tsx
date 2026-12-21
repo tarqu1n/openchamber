@@ -44,7 +44,7 @@ import { useQuotaProviderSync } from '@/hooks/useQuotaProviderSync';
 import { useAgentMemorySync } from '@/hooks/useAgentMemorySync';
 import { useBrowserProviderSync } from '@/hooks/useBrowserProviderSync';
 import { useGuestCatalogSync } from '@/hooks/useGuestCatalogSync';
-import { useGuestMarksSync } from '@/hooks/useGuestMarksSync';
+import { useGuestPushedStateSync } from '@/hooks/useGuestPushedStateSync';
 import { subscribeMobilePlanRequests, type MobilePlan } from './mobilePlanRequests';
 import { opencodeClient } from '@/lib/opencode/client';
 import type { RuntimeAPIs } from '@/lib/api/types';
@@ -1068,7 +1068,7 @@ function MobileAppContent({ apis, hasRuntimeEndpoint }: MobileAppProps & { hasRu
   useTrackerProviderSync(apis.trackers);
   useQuotaProviderSync();
   useGuestCatalogSync();
-  useGuestMarksSync();
+  useGuestPushedStateSync();
   useBrowserProviderSync();
   useAgentMemorySync(currentDirectory || null);
   useRouter();

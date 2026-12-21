@@ -202,6 +202,13 @@
         "@openchamber/sdk": "workspace:*",
       },
     },
+    "packages/sdk/examples/inline-ci-demo": {
+      "name": "@openchamber/example-inline-ci-demo",
+      "version": "1.0.0",
+      "dependencies": {
+        "@openchamber/sdk": "workspace:*",
+      },
+    },
     "packages/sdk/examples/notification-webhook": {
       "name": "@openchamber/example-notification-webhook",
       "version": "1.0.0",
@@ -1371,6 +1378,8 @@
     "@openchamber/example-github-token": ["@openchamber/example-github-token@workspace:packages/sdk/examples/github-token"],
 
     "@openchamber/example-hello-kit": ["@openchamber/example-hello-kit@workspace:packages/sdk/examples/hello-kit"],
+
+    "@openchamber/example-inline-ci-demo": ["@openchamber/example-inline-ci-demo@workspace:packages/sdk/examples/inline-ci-demo"],
 
     "@openchamber/example-notification-webhook": ["@openchamber/example-notification-webhook@workspace:packages/sdk/examples/notification-webhook"],
 

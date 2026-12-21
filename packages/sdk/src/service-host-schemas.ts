@@ -1,7 +1,9 @@
 import { z } from 'zod';
 
 import { GUEST_NOTIFY_BODY_MAX, GUEST_NOTIFY_TAG_MAX, GUEST_NOTIFY_TITLE_MAX } from './notify.ts';
-import { GUEST_TONES } from './manifest.ts';
+import { GUEST_BLOCK_NAME, GUEST_TONES } from './manifest.ts';
+import { GUEST_INLINE_WIDGET_ARG_MAX, GUEST_INLINE_WIDGET_ARGS_MAX } from './inline-widgets.ts';
+import { guestInlineWidgetSchema } from './inline-widget-schemas.ts';
 import { isHttpsUrl } from './links.ts';
 import { GUEST_STATUS_VIEW_ICON } from './status-view.ts';
 import { openCodePluginOptionsSetPayloadSchema } from './opencode-plugin-schemas.ts';
@@ -37,6 +39,13 @@ const markInput = z.object({
     url: z.string().trim().max(SERVICE_MARK_URL_MAX).refine(isHttpsUrl).optional(),
   }).strict().nullable(),
 }).strict() satisfies z.ZodType<ServiceHostCalls['marks.set']['input']>;
+
+const inlineWidgetInput = z.object({
+  name: z.string().regex(GUEST_BLOCK_NAME),
+  args: z.record(z.string(), z.string().max(GUEST_INLINE_WIDGET_ARG_MAX))
+    .refine((args) => Object.keys(args).length <= GUEST_INLINE_WIDGET_ARGS_MAX, { message: `at most ${GUEST_INLINE_WIDGET_ARGS_MAX} args` }),
+  widget: guestInlineWidgetSchema.nullable(),
+}).strict() satisfies z.ZodType<ServiceHostCalls['inlineWidgets.set']['input']>;
 
 const notifyInput = z.object({
   title: z.string().trim().min(1).max(GUEST_NOTIFY_TITLE_MAX),
@@ -96,6 +105,7 @@ export const serviceHostCallSchema = z.discriminatedUnion('method', [
     input: z.object({ needsConfiguration: z.string().trim().min(1).max(SERVICE_STATUS_MESSAGE_MAX).nullable() }).strict(),
   }).strict(),
   z.object({ method: z.literal('marks.set'), input: markInput }).strict(),
+  z.object({ method: z.literal('inlineWidgets.set'), input: inlineWidgetInput }).strict(),
   z.object({ method: z.literal('notifications.send'), input: notifyInput }).strict(),
   z.object({ method: z.literal('providerAccounts.list'), input: z.object({}).strict() }).strict(),
   z.object({

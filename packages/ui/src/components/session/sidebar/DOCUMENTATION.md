@@ -1341,7 +1341,8 @@ own row once the machine is reachable here, or on that machine.
   `sessions/useRowGuestMarks.ts` reads them for one row (`useSessionRowGuestMarks`
   and `useWorkRowGuestMarks` compute a row's keys, shared with the phone's rows), and
   `lib/guests/marks-store.ts` holds them, read from the server by
-  `hooks/useGuestMarksSync.ts`. The rules:
+  `hooks/useGuestMarksSync.ts` (mounted with the inline widget sync by
+  `hooks/useGuestPushedStateSync.ts` in the desktop and phone apps). The rules:
   - Place. Right after the PR badge (or the zombie warning) and before the
     permission/question badges, through the `marks` slot of
     `SessionTimelineRowBody`: in the first line's cluster on a one-line row,

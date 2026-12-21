@@ -1,6 +1,6 @@
 import { ClientError } from '@opencode/client';
 import { OpenChamberControlError } from '../openchamber-control/error.js';
-import { SERVICE_EVENT_DATA_MAX, SERVICE_EVENT_RATE_MAX, SERVICE_HOST_PATH, SERVICE_MARKS_MAX, SERVICE_MARK_RATE_MAX, isGuestApproved, requestedGuestCapabilities } from '@openchamber/sdk';
+import { SERVICE_EVENT_DATA_MAX, SERVICE_EVENT_RATE_MAX, SERVICE_HOST_PATH, SERVICE_INLINE_WIDGET_RATE_MAX, SERVICE_MARKS_MAX, SERVICE_MARK_RATE_MAX, isGuestApproved, requestedGuestCapabilities } from '@openchamber/sdk';
 import { serviceHostCallSchema } from '@openchamber/sdk/schemas';
 
 import { SERVICE_EVENT_CHARS_PER_SECOND, createEventRate } from './event-rate.js';
@@ -20,6 +20,7 @@ import type { createOpenChamberControlService } from '../openchamber-control/ser
 import type { SessionControlExecute, SessionReadAction } from '../openchamber-control/contracts.js';
 import type { createGuestInstructions } from './instructions.js';
 import type { createGuestMarks } from './marks.js';
+import { inlineWidgetDeclared, type createInlineWidgetUpdates } from './inline-widgets.js';
 import { ProviderAccountsError, type createProviderAccounts } from './provider-accounts.js';
 import type { GuestNotificationEmitter } from '../notifications/guest-notify.js';
 import { hasErrorMessage } from './input-guards.js';
@@ -38,6 +39,7 @@ export interface ServiceHostApiOptions {
   emitToFrames: (guestId: string, topic: string, data: Extract<ServiceHostCall, { method: 'panels.emit' }>['input']['data']) => void;
   setConfigurationNote: (guestId: string, message: string | null) => void;
   marks: Pick<ReturnType<typeof createGuestMarks>, 'set'>;
+  inlineWidgets: Pick<ReturnType<typeof createInlineWidgetUpdates>, 'set'>;
   notify?: Pick<GuestNotificationEmitter, 'send'>;
   providerAccounts: Pick<ReturnType<typeof createProviderAccounts>, 'list' | 'activate'>;
   guestIdOfToken?: (token: string) => string | null;
@@ -92,7 +94,7 @@ const providerAccountsFailureReason = (error: Error) => {
   return `OpenCode ${_tag ?? name}${status === undefined ? '' : ` (status ${status})`}`;
 };
 
-export const createServiceHostApi = ({ listGuests, control, instructions, readSettings, readLocale = () => readGuestServiceLocale(), opencodePluginOptions, emitToFrames, setConfigurationNote, marks, notify, providerAccounts, guestIdOfToken = guestIdOfServiceToken, now = Date.now }: ServiceHostApiOptions) => {
+export const createServiceHostApi = ({ listGuests, control, instructions, readSettings, readLocale = () => readGuestServiceLocale(), opencodePluginOptions, emitToFrames, setConfigurationNote, marks, inlineWidgets, notify, providerAccounts, guestIdOfToken = guestIdOfServiceToken, now = Date.now }: ServiceHostApiOptions) => {
   const underRateLimit = createEventRate({ events: SERVICE_EVENT_RATE_MAX, chars: SERVICE_EVENT_CHARS_PER_SECOND }, now);
 
   const needs = (guest: GuestRecord, capability: GuestCapability) => (guest.capabilityGrants?.includes(capability) === true
@@ -120,6 +122,7 @@ export const createServiceHostApi = ({ listGuests, control, instructions, readSe
   const mayPrompt = budget(SERVICE_PROMPTS_PER_HOUR, 60 * 60 * 1000);
   const mayChangeStatus = budget(SERVICE_STATUS_CHANGES_PER_MINUTE, 60 * 1000);
   const mayChangeMarks = budget(SERVICE_MARK_RATE_MAX, 60 * 1000);
+  const mayChangeInlineWidgets = budget(SERVICE_INLINE_WIDGET_RATE_MAX, 60 * 1000);
   const mayChangePluginOptions = budget(SERVICE_PLUGIN_OPTIONS_CHANGES_PER_MINUTE, 60 * 1000);
   const serviceEnded = () => fail(401, 'HANDLE_UNKNOWN', 'This service is no longer running.');
   const disabled = () => fail(403, 'DISABLED', 'The extension is paused or not approved.');
@@ -247,6 +250,17 @@ export const createServiceHostApi = ({ listGuests, control, instructions, readSe
         if (outcome === 'full') return fail(409, 'TOO_MANY_MARKS', `A service holds at most ${SERVICE_MARKS_MAX} marks; remove one first.`);
         return ok({ saved: true });
       }
+      case 'inlineWidgets.set': {
+        const refused = needs(guest, 'inlineWidgets');
+        if (refused) return refused;
+        if (!inlineWidgetDeclared(guest, input.name, input.args)) {
+          return fail(404, 'NOT_FOUND', `contributes.inlineWidgets declares no widget ${input.name} with exactly these args.`);
+        }
+        const outcome = inlineWidgets.set(guest.id, bearer, input, () => mayChangeInlineWidgets(guest.id));
+        if (outcome === 'ended') return serviceEnded();
+        if (outcome === 'limited') return fail(429, 'TOO_MANY_EVENTS', `A service changes its inline widgets at most ${SERVICE_INLINE_WIDGET_RATE_MAX} times a minute.`);
+        return ok({ saved: true });
+      }
       case 'notifications.send': {
         const refused = needs(guest, 'notify');
         if (refused) return refused;
@@ -322,7 +336,7 @@ export const registerServiceHostApi = ({
   refreshManagedConfig = async () => ({ updated: false }),
   supportsSecrets,
   ...options
-}: Pick<ServiceHostApiOptions, 'control' | 'instructions' | 'marks' | 'notify' | 'providerAccounts' | 'pluginSecretVault'> & {
+}: Pick<ServiceHostApiOptions, 'control' | 'instructions' | 'marks' | 'inlineWidgets' | 'notify' | 'providerAccounts' | 'pluginSecretVault'> & {
   dataDir: string;
   broadcast: (event: ServiceHostUiEvent) => void;
   refreshManagedConfig?: () => Promise<{ updated: boolean }>;

@@ -226,6 +226,7 @@ Ship `service/main.js` already built. Same packaging rule as `panel/main.js`.
 | `sessions.answerForm(sessionId, formId, values, message?)` | `sessionControl: { answers: true }` | Answers the form a `question-asked` event names in `event.question.id` (`kind: "form"`). `values` are keyed by the field `key` from the event's content; a choice field takes an option's `value`. `null` dismisses the form and `message` tells the agent why. A `page` cannot be answered from a service: send to the session instead |
 | `setInstructions(directory, text)` | `contributes.instructions` | Text the agent reads in every session under `directory`, or everywhere with `null`, up to `SERVICE_INSTRUCTIONS_MAX` (4096). Empty text removes it. It stays on the server, so no message waits on your process |
 | `setMark(target, mark)` | `contributes.marks` | Puts one icon on the sidebar rows `target` names, in place of the one you set there before; `null` removes it. `target` is `{ sessionId }`, `{ directory, branch }` or `{ directory }`; `mark` is `{ icon, tone, text, url? }`. Answers `{ saved: true }`. See *Marks on sidebar rows* |
+| `inlineWidgets.set({ name, args, widget })` | `contributes.inlineWidgets` | Replaces what one widget shows in every open reply: `name` and `args` (exactly the widget's declared args) pick it, `widget` is a spec as `content.path` answers, and `null` drops your update. Answers `{ saved: true }`, 404 `NOT_FOUND` for an undeclared widget. See *Inline widgets* |
 | `notify({ title, body?, tag?, showWhenFocused? })` (`notifications.send` on the callback) | `contributes.capabilities: ["notify"]` | Sends a notification prefixed with the extension's name through the host's enabled channels. A repeated `tag` replaces the extension's previous alert. Returns `{ delivered: true }` when accepted or `{ delivered: false, reason: "extension-disabled" }` while muted in Settings → Notifications. Limits: 120 characters for `title`, 500 for `body`, 128 for `tag`, and 5 sends per minute per extension (429 `TOO_MANY_NOTIFICATIONS`) |
 | `providerAccounts.list()` | `contributes.providerAccounts` | Lists connected model providers with stored accounts. See [Switch provider accounts](#switch-provider-accounts) |
 | `providerAccounts.activate({ providerId, accountId, expectedActiveAccountId? })` | `contributes.providerAccounts` | Switches the provider's active account and returns its current state |
@@ -236,7 +237,7 @@ Ship `service/main.js` already built. Same packaging rule as `panel/main.js`.
 | `opencodePlugin.setOptions(options, update?)` | `contributes.opencodePlugin` | Persists option updates (`{ unset?, replace? }`) to declared fields only; a secret is write-only, and `replace: true` keeps a stored secret unless `unset` lists it. Ordinary non-secret changes save even when the vault is unavailable or failing. Setting a secret answers 503 `VAULT_UNAVAILABLE` when the vault is unavailable or fails (a missing value is not a failure); the new version is not activated, and its cleanup intent is retried later. `unset` or an empty secret detaches the active version and queues cleanup even when the vault is unavailable or failing, and a later save creates a new version that the old cleanup task never deletes. Answers as `getOptions`, rewrites OpenChamber's managed OpenCode config to hot-reload the plugin when delivery is `"file"`, and broadcasts the change to Settings and frames. Up to 30 changes a minute |
 | `needsConfiguration(message)` | nothing | Shows `message` on the extension's card until cleared with `null` |
 
-A service sends at most 60 prompts an hour, counting starts, sends and retries, and sets its status at most 30 times a minute. Panel events stop at 30 a second and 256,000 characters a second. Marks change at most `SERVICE_MARK_RATE_MAX` (60) times a minute. Past a limit the call answers 429 and does nothing.
+A service sends at most 60 prompts an hour, counting starts, sends and retries, and sets its status at most 30 times a minute. Panel events stop at 30 a second and 256,000 characters a second. Marks change at most `SERVICE_MARK_RATE_MAX` (60) times a minute, inline widgets at most `SERVICE_INLINE_WIDGET_RATE_MAX` (120). Past a limit the call answers 429 and does nothing.
 
 `sessionControl` shows in the approval dialog as its own line, and `content: true` adds `transcript`. `answers: true` adds `sessionAnswers`, a line of its own too: the service answers for the user in any session, so a messenger bridge can carry the agent's requests to the user and their decisions back. Hosts up to 2.6.1 refuse the key, so declare an `engines.openchamber` floor above it. An answer to a request that settled meanwhile, in the app or on another device, is a 404. A failed session call answers what the session service told the caller, never its internals.
 
@@ -311,6 +312,21 @@ A service starts on the first request and stops after ten idle minutes; the next
 ```
 
 Parse it with `readServiceScheduleRequest` (`null` → HTTP 400) and answer any 2xx within `SERVICE_SCHEDULE_TIMEOUT_MS` (10 s). A run is at most once: one missed while OpenChamber was down, or that the service failed to take, is gone. Without `keepRunning`, the service stops `SERVICE_SCHEDULE_IDLE_MS` (ten minutes) after its last run.
+
+## Inline widgets (`contributes.inlineWidgets`)
+
+A widget with `content` asks your service what to show: `POST <content.path>` with `{ "name", "args" }`, answered with a widget spec as JSON within 5 seconds. The app asks once per widget and args when a reply first shows it, and again after a service action of that widget succeeds. A `{ "service": { "path", "body"? } }` action posts `body` as JSON to `path` when the user clicks; answer 2xx.
+
+To change a widget while it is on screen, for a build that moves on, call `host.inlineWidgets.set`. The app keeps the newest `SERVICE_INLINE_WIDGETS_MAX` (64) updates per extension in memory while the service runs, and every window draws them in place of its last answer.
+
+```js
+await host.inlineWidgets.set({ name: 'CiRun', args: { id: '1234' }, widget: {
+  tone: 'info',
+  parts: [{ icon: 'loader-4' }, { text: 'Build #1234' }, { badge: 'running', tone: 'info' }, { progress: { value: 3, max: 5 } }],
+} });
+```
+
+Updates end with the process, so declare `service.keepRunning` when a widget should keep moving with nobody clicking. A widget of another computer's extension reads its content and runs its actions through the hub but gets no pushed updates.
 
 ## Rows in the `@` menu (`contributes.mentions`)
 

@@ -59,6 +59,7 @@ import { withGuestUpdate } from './updates.js';
 import { registerGuestUpdateRoutes } from './update-routes.js';
 import { registerGuestServiceTransferRoute, sendServiceRequestFailure, withRequesterLocale } from './service-transfer-routes.js';
 import { registerInlineWidgetRoutes } from './inline-widget-routes.js';
+import { inlineWidgetUpdates } from './inline-widgets.js';
 import type { GuestUpdateErrorResponse } from './update-routes.js';
 import type { GuestGitAccounts } from './clone.js';
 import { extensionsPersistPath, readExtensionStore } from './persist.js';
@@ -260,7 +261,7 @@ export type GuestRoutesOptions = {
     addGlobalEntry: (directory: string) => { path: string; added: boolean };
     refreshManagedConfig?: (() => Promise<{ updated: boolean }>) | undefined;
   };
-  marks?: typeof guestMarks; guestNotifier?: Parameters<typeof registerGuestAvailabilityRoutes>[1]['guestNotifier'];
+  marks?: typeof guestMarks; inlineWidgets?: typeof inlineWidgetUpdates; guestNotifier?: Parameters<typeof registerGuestAvailabilityRoutes>[1]['guestNotifier'];
   workflowReads?: Omit<Parameters<typeof registerGuestWorkflowReads>[1], 'loadGuest'> | undefined;
 };
 export const registerGuestRoutes = (app: Application, {
@@ -283,7 +284,7 @@ export const registerGuestRoutes = (app: Application, {
     addGlobalEntry: () => { throw new Error('No global OpenCode config here.'); },
   },
   pluginSecretVault,
-  marks = guestMarks, guestNotifier = null, workflowReads,
+  marks = guestMarks, inlineWidgets = inlineWidgetUpdates, guestNotifier = null, workflowReads,
 }: GuestRoutesOptions) => {
   const persistPath = extensionsPersistPath(openchamberDataDir);
   const authPath = guestAuthPersistPath(openchamberDataDir);
@@ -370,7 +371,7 @@ export const registerGuestRoutes = (app: Application, {
     }
   });
 
-  registerGuestPushedStateRoutes(app, { persistPath, marks });
+  registerGuestPushedStateRoutes(app, { persistPath, marks, inlineWidgets });
   registerInlineWidgetRoutes(app, { persistPath, loadGuest, panelIdleStopMs: PANEL_SERVICE_IDLE_MS });
 
   app.post('/api/guests/:id/mentions/resolve', json16, async (req, res) => {

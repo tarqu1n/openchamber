@@ -1,0 +1,50 @@
+{
+  "name": "@openchamber/example-inline-ci-demo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "openchamber": {
+    "apiVersion": 1,
+    "contributes": {
+      "panel": {
+        "id": "inline-ci-demo",
+        "name": "Inline CI Demo",
+        "icon": "play"
+      },
+      "service": {
+        "entry": "service/main.js",
+        "runtime": "host",
+        "keepRunning": true
+      },
+      "inlineWidgets": [
+        {
+          "name": "CiRun",
+          "description": "A build of the demo CI by its number, with its status and a button that runs it again.",
+          "args": ["id"],
+          "triggers": {
+            "urls": {
+              "origin": "https://ci.example.test",
+              "identifier": "number",
+              "item": ["/runs/{id}"]
+            }
+          },
+          "widget": {
+            "parts": [{ "icon": "play" }, { "text": "Build #{id}" }]
+          },
+          "content": { "path": "/widgets/run" }
+        },
+        {
+          "name": "CiBranch",
+          "description": "A branch name of the demo CI.",
+          "args": ["name"],
+          "widget": {
+            "parts": [{ "icon": "git-branch" }, { "text": "{name}", "mono": true }]
+          }
+        }
+      ]
+    }
+  },
+  "dependencies": {
+    "@openchamber/sdk": "workspace:*"
+  }
+}

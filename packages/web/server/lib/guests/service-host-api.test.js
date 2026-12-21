@@ -5,10 +5,11 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { createLimitFailoverRuntime } from '../limit-failover/runtime.js';
 import { OpenChamberControlError } from '../openchamber-control/error.js';
-import { SERVICE_MARKS_MAX, SERVICE_MARK_RATE_MAX } from '@openchamber/sdk';
+import { SERVICE_INLINE_WIDGETS_MAX, SERVICE_INLINE_WIDGET_RATE_MAX, SERVICE_MARKS_MAX, SERVICE_MARK_RATE_MAX } from '@openchamber/sdk';
 
 import { enterpriseBlockedCapabilities } from './enterprise.js';
 import { createGuestMarks } from './marks.js';
+import { createInlineWidgetUpdates } from './inline-widgets.js';
 import { createProviderAccounts, registerProviderAccountRoutes } from './provider-accounts.js';
 import { createServiceHostApi } from './service-host-api.js';
 
@@ -37,6 +38,7 @@ const harness = (guest = row(), overrides = {}) => {
   const setConfigurationNote = vi.fn();
   const guestIdOfToken = (token) => (token === 'live-token' ? 'desk' : null);
   const marks = createGuestMarks({ guestIdOfToken });
+  const inlineWidgets = createInlineWidgetUpdates({ guestIdOfToken });
   const api = createServiceHostApi({
     listGuests: async () => [guest],
     control,
@@ -45,11 +47,12 @@ const harness = (guest = row(), overrides = {}) => {
     emitToFrames,
     setConfigurationNote,
     marks,
+    inlineWidgets,
     guestIdOfToken,
     ...overrides,
   });
   const call = (method, input, bearer = 'live-token') => api.serve({ bearer, body: { method, input } });
-  return { api, control, instructions, emitToFrames, setConfigurationNote, marks, call };
+  return { api, control, instructions, emitToFrames, setConfigurationNote, marks, inlineWidgets, call };
 };
 
 describe('provider account host calls', () => {
@@ -810,5 +813,58 @@ describe('service notifications.send', () => {
     });
     expect(await withGrant.call('notifications.send', { title: 'Late notice' }))
       .toMatchObject({ status: 401, body: { error: { code: 'HANDLE_UNKNOWN' } } });
+  });
+});
+
+describe('inlineWidgets.set', () => {
+  const ciRun = { name: 'CiRun', description: 'A CI run', args: ['id'], widget: { parts: [{ text: 'Build #{id}' }] } };
+  const drawing = (overrides = {}) => row({ inlineWidgets: [ciRun], capabilityGrants: ['service', 'transcript', 'sessionControl', 'instructions', 'inlineWidgets'], ...overrides });
+  const running = { tone: 'info', parts: [{ text: 'Build #1234' }, { badge: 'running', tone: 'info' }, { progress: { value: 2, max: 5 } }] };
+
+  test('a service with the approval sets, replaces and removes a widget it declares', async () => {
+    const { call, inlineWidgets } = harness(drawing());
+    expect(await call('inlineWidgets.set', { name: 'CiRun', args: { id: '1234' }, widget: running })).toEqual({ status: 200, body: { result: { saved: true } } });
+    const passed = { tone: 'success', parts: [{ text: 'Build #1234' }, { badge: 'passed', tone: 'success' }] };
+    expect((await call('inlineWidgets.set', { name: 'CiRun', args: { id: '1234' }, widget: passed })).status).toBe(200);
+    expect(inlineWidgets.list('desk')).toEqual([{ name: 'CiRun', args: { id: '1234' }, widget: passed }]);
+    expect((await call('inlineWidgets.set', { name: 'CiRun', args: { id: '1234' }, widget: null })).status).toBe(200);
+    expect(inlineWidgets.list('desk')).toEqual([]);
+  });
+
+  test('needs the approval and a widget the manifest declares with exactly those args', async () => {
+    expect(await harness(drawing({ capabilityGrants: ['service'], inlineWidgets: [ciRun] })).call('inlineWidgets.set', { name: 'CiRun', args: { id: '1' }, widget: running }))
+      .toMatchObject({ status: 403, body: { error: { code: 'DISABLED' } } });
+    const { call, inlineWidgets } = harness(drawing());
+    for (const input of [{ name: 'CiBranch', args: { id: '1' }, widget: running }, { name: 'CiRun', args: { run: '1' }, widget: running }, { name: 'CiRun', args: {}, widget: running }]) {
+      expect(await call('inlineWidgets.set', input)).toMatchObject({ status: 404, body: { error: { code: 'NOT_FOUND' } } });
+    }
+    expect(inlineWidgets.list('desk')).toEqual([]);
+  });
+
+  test('a widget that does not parse is refused', async () => {
+    const { call } = harness(drawing());
+    for (const widget of [{ parts: [] }, { parts: [{ html: '<b>x</b>' }] }, { parts: [{ badge: 'x', tone: 'red' }] }]) {
+      expect((await call('inlineWidgets.set', { name: 'CiRun', args: { id: '1' }, widget })).status).toBe(400);
+    }
+  });
+
+  test('bounds how often widgets change, and keeps the newest when it holds too many', async () => {
+    const { call, inlineWidgets } = harness(drawing());
+    for (let index = 0; index < SERVICE_INLINE_WIDGET_RATE_MAX; index += 1) {
+      expect((await call('inlineWidgets.set', { name: 'CiRun', args: { id: String(index) }, widget: running })).status).toBe(200);
+    }
+    expect(await call('inlineWidgets.set', { name: 'CiRun', args: { id: 'x' }, widget: running })).toMatchObject({ status: 429, body: { error: { code: 'TOO_MANY_EVENTS' } } });
+    const held = inlineWidgets.list('desk');
+    expect(held).toHaveLength(SERVICE_INLINE_WIDGETS_MAX);
+    expect(held.at(-1)?.args).toEqual({ id: String(SERVICE_INLINE_WIDGET_RATE_MAX - 1) });
+  });
+
+  test('an ended service holds nothing', async () => {
+    const { call, inlineWidgets } = harness(drawing());
+    await call('inlineWidgets.set', { name: 'CiRun', args: { id: '1' }, widget: running });
+    expect(await call('inlineWidgets.set', { name: 'CiRun', args: { id: '1' }, widget: running }, 'old-token')).toMatchObject({ status: 401 });
+    expect(inlineWidgets.list('desk')).toHaveLength(1);
+    expect(inlineWidgets.clearGuest('desk')).toBe(true);
+    expect(inlineWidgets.list('desk')).toEqual([]);
   });
 });

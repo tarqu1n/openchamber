@@ -2,11 +2,11 @@
 
 ## Ownership
 
-Each folder is a runnable reference for one SDK surface: panels, pages, background actions, chat blocks, file editors, status sections, local services, the provider roles, waits and an OpenCode plugin. A folder installs from the repository without a build step. The TypeScript files are the source and the checked-in `.js` beside each entry is its bundle, which is what the host loads.
+Each folder is a runnable reference for one SDK surface: panels, pages, background actions, chat blocks, inline widgets, file editors, status sections, local services, the provider roles, waits and an OpenCode plugin. A folder installs from the repository without a build step. The TypeScript files are the source and the checked-in `.js` beside each entry is its bundle, which is what the host loads.
 
 `shared.ts` is presentation shared by the panels and is compiled into each bundle. It is not an SDK export.
 
-The fake servers are in-memory test doubles of their role's contract: `source-control-provider/fake-forge.ts`, `tracker-provider/tracker-server.ts`, `quota-provider/usage-server.ts` and `notification-webhook/receiver.ts`. The example tests start them on a loopback port. They keep only the sample data the examples need and lose it when they stop. `git-graph-status` reads a real project and `service-echo` runs a real command instead.
+The fake servers are in-memory test doubles of their role's contract: `source-control-provider/fake-forge.ts`, `tracker-provider/tracker-server.ts`, `quota-provider/usage-server.ts` and `notification-webhook/receiver.ts`. The example tests start them on a loopback port. They keep only the sample data the examples need and lose it when they stop. `git-graph-status` reads a real project and `service-echo` runs a real command instead. `inline-ci-demo` keeps fake builds in its service's memory, answers its inline widgets from them, and pushes a re-run's progress with `host.inlineWidgets.set`; it has no frame.
 
 ## Invariants
 
